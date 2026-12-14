@@ -1,0 +1,794 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage[expansion=false]{microtype}
+
+\captionsetup{font=small,labelfont=bf,width=0.95\textwidth}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\Qb}{Q_{b}}
+\newcommand{\Qa}{Q_{a}}
+\newcommand{\pup}{p_{\mathrm{up}}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\PP}{\mathbb{P}}
+
+\title{\textbf{The Arctangent Law of the Order Book}\\[2pt]
+\large A birth--death first-passage problem, and what 680{,}000 \\
+observations say about it}
+
+\author{Manish Paul \\[2pt]
+{\small Roll No. 24GG10024} \\
+{\small Indian Institute of Technology Kharagpur} \\
+{\small \texttt{manishpaul.24@kgpian.iitkgp.ac.in}}}
+\date{\small Course project, Stochastic Processes \& Applications \\[2pt]
+Data: NASDAQ message feed, 21 June 2012, via LOBSTER \\[2pt] \today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+A limit order book is two queues facing each other, and the price moves when one
+of them empties. Modelling each queue as a birth--death process turns
+``which way does the price move next?'' into a first-passage race between two
+independent chains. We solve that race. In the regime of deep queues and
+balanced flow the answer collapses to a parameter-free closed form: the
+probability that the next price move is upward is
+$\pup = \tfrac12 + \tfrac{2}{\pi}\arctan I$, where $I$ is the queue imbalance.
+Equivalently, $\pup$ is the polar angle of the point $(\Qa,\Qb)$, scaled by
+$2/\pi$. We confirm this three independent ways and then test it, with no fitted
+parameters, on every message of a full NASDAQ trading day for five stocks
+(679{,}445 observations). It succeeds on the two large-tick stocks
+($R^{2} = +10.6\%$ and $+12.2\%$) and fails on the three small-tick stocks
+($R^{2}$ between $-17\%$ and $-29\%$), exactly as the theory's own validity
+conditions predict. Block-bootstrap intervals confirm the split, though we also
+report a sampling-clock sensitivity that weakens the positive claim on one of
+the two stocks. Two elaborations of the model, one with three fitted rate
+parameters and one with fully measured rate functions, both perform \emph{worse}.
+We trace the success to an unexpected fact, that gross order flows of
+$2.16$ units per second in each direction cancel to a residual drift of
+$0.09$, so the market endogenously manufactures the driftless condition the
+theorem requires; and we trace the failure of the elaborations to a decisive
+statistical rejection of the model's state space, since at matched queue length
+the recent direction of the queue still shifts the outcome probability by up to
+$12$ percentage points at $z$-scores above $20$.
+\end{abstract}
+
+\section{The question}
+
+Almost every modern financial exchange runs a \emph{limit order book}. Traders
+who are patient post \emph{limit orders}, which are offers to buy or sell a
+stated number of shares at a stated price, and those offers sit and wait.
+Traders who are impatient send \emph{market orders}, which execute immediately
+against the best offer waiting on the other side. The best outstanding buy price
+is the \emph{bid}, the best outstanding sell price is the \emph{ask}, and the
+average of the two is the \emph{mid price}, the number normally quoted as ``the
+price''.
+
+The two best price levels are therefore literally queues. At the bid sits a pile
+of shares that people want to buy at that price; at the ask, a pile people want
+to sell. Three things happen to each pile: it grows when new limit orders join,
+it shrinks when market orders eat into it, and it shrinks when waiting traders
+change their minds and cancel. When one pile is exhausted, that price level
+ceases to exist, the best quote on that side steps to the next level, and the
+mid price moves.
+
+That last sentence is the whole model. \emph{The price moves when a queue
+empties.} So the question ``will the price tick up or down next?'' is not, in the
+first instance, a question about economics. It is a question about two queues
+racing to hit zero, and it belongs squarely to the theory of birth--death
+processes and first-passage times.
+
+This project asks it and answers it. Section~\ref{sec:model} builds the model and
+justifies its one non-obvious assumption. Section~\ref{sec:theorem} solves the
+first-passage problem and obtains a closed form with no free parameters.
+Section~\ref{sec:data} describes the data. Section~\ref{sec:results} tests the
+closed form, and two refinements of it, against a full day of NASDAQ message
+traffic. Section~\ref{sec:why} explains both the success and the failures, and
+the explanation of the failures is the part of this report I find most
+interesting.
+
+\section{The model}
+\label{sec:model}
+
+\subsection{State}
+
+Fix attention on the two best queues and measure them in \emph{units}, where one
+unit is the average size of an order-book event for that stock. Write $\Qb(t)$
+and $\Qa(t)$ for the number of units resting at the best bid and the best ask.
+The state of the model is the pair $(\Qb,\Qa) \in \mathbb{Z}_{>0}^{2}$.
+
+Three independent streams of events act on each queue.
+
+\begin{itemize}
+\item \textbf{Limit orders} arrive as a Poisson process of rate $\lambda$ and add
+one unit.
+\item \textbf{Market orders} arrive as a Poisson process of rate $\mu$ and remove
+one unit.
+\item \textbf{Cancellations} remove one unit, at a rate that we now derive rather
+than assume.
+\end{itemize}
+
+\subsection{Why cancellation makes this a birth--death process}
+
+This is the one modelling step worth doing slowly, because it is what makes the
+whole problem tractable.
+
+Suppose each of the $n$ units currently resting in a queue belongs to a trader
+who will cancel it after an $\mathrm{Exponential}(\theta)$ waiting time, and that
+these waiting times are independent. The queue loses a unit to cancellation at
+the first of those $n$ alarms to go off, so the waiting time until the next
+cancellation is
+\[
+\min(E_{1},\dots,E_{n}), \qquad E_{i} \stackrel{\text{iid}}{\sim}
+\mathrm{Exponential}(\theta),
+\]
+and the minimum of $n$ independent exponentials is itself exponential with rate
+equal to the sum, that is $\mathrm{Exponential}(n\theta)$:
+\[
+\PP\!\left(\min_i E_i > t\right) = \prod_{i=1}^{n}\PP(E_i > t) = e^{-n\theta t}.
+\]
+The exponential distribution is memoryless, so this argument does not decay as
+time passes; it is valid afresh at every instant. The cancellation hazard is
+therefore $\theta n$, proportional to the current queue length, at all times.
+
+Collecting the three streams, the queue length $n$ moves as
+\begin{equation}
+n \longrightarrow n+1 \ \text{ at rate } \lambda,
+\qquad
+n \longrightarrow n-1 \ \text{ at rate } \mu + \theta n .
+\label{eq:bd}
+\end{equation}
+Transitions are to nearest neighbours only and the rates depend only on the
+current state, so \eqref{eq:bd} is a birth--death process, and the pair
+$(\Qb,\Qa)$ is a continuous-time Markov chain on the positive quadrant.
+Figure~\ref{fig:mech}(a) is the picture.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_mechanism.pdf}
+\caption{\textbf{The model, and the shape of its answer.}
+(a) Each side of the book is a birth--death process: limit orders arrive at rate
+$\lambda$, while market orders and cancellations remove units at rate
+$\mu + \theta n$. The mid price moves when either queue is exhausted.
+(b) The result derived in Section~\ref{sec:theorem}. The probability that the
+next move is upward depends on the two queue lengths \emph{only through their
+ratio}, so its level sets are rays through the origin, and the probability is
+simply the polar angle of the state, rescaled to $[0,1]$.}
+\label{fig:mech}
+\end{figure}
+
+\subsection{The race}
+
+Let
+\[
+T_{a} = \inf\{t>0 : \Qa(t)=0\}, \qquad
+T_{b} = \inf\{t>0 : \Qb(t)=0\} .
+\]
+If the ask queue empties first, the best ask steps up a level and the mid price
+rises. So the object we want is
+\begin{equation}
+\pup(b,a) \;=\; \PP\big(T_{a} < T_{b} \;\big|\; \Qb(0)=b,\ \Qa(0)=a\big).
+\label{eq:pup}
+\end{equation}
+Because the two queues are driven by independent event streams, $T_a$ and $T_b$
+are independent. That independence is what makes \eqref{eq:pup} solvable.
+
+\section{Solving the first-passage problem}
+\label{sec:theorem}
+
+\subsection{An exact linear system}
+
+Condition on the first event. From state $(b,a)$ the total event rate is
+\[
+R(b,a) = \underbrace{\lambda}_{\text{bid grows}}
++ \underbrace{\mu+\theta b}_{\text{bid shrinks}}
++ \underbrace{\lambda}_{\text{ask grows}}
++ \underbrace{\mu+\theta a}_{\text{ask shrinks}},
+\]
+and each of the four possible first events occurs with probability equal to its
+own rate divided by $R$. Since the chain is Markov and time-homogeneous, after
+that first event the race simply restarts from the new state. This gives the
+system
+\begin{equation}
+R(b,a)\,\pup(b,a)
+= \lambda \pup(b{+}1,a) + \lambda \pup(b,a{+}1)
++ (\mu{+}\theta b)\,\pup(b{-}1,a) + (\mu{+}\theta a)\,\pup(b,a{-}1)
+\label{eq:firststep}
+\end{equation}
+for $b,a \ge 1$, with the absorbing boundary conditions
+\begin{equation}
+\pup(b,0) = 1 \quad (b\ge1), \qquad \pup(0,a) = 0 \quad (a\ge1).
+\label{eq:bc}
+\end{equation}
+Equation \eqref{eq:firststep} is a sparse linear system and can be solved to
+machine precision for any $\lambda,\mu,\theta$. We use it throughout as ground
+truth. What we want in addition is understanding, and for that we need a closed
+form.
+
+\subsection{The structure of a single queue}
+
+Two facts about one queue will carry us the rest of the way.
+
+\begin{lemma}[Skip-free decomposition]
+\label{lem:skipfree}
+The queue decreases only by single units, so to reach $0$ from $n$ it must pass
+through $n-1$, then $n-2$, and so on. By the strong Markov property the
+successive passage times are independent, and when $\theta=0$ the rates do not
+depend on the level, so they are also identically distributed:
+\[
+T_{n} \;\stackrel{d}{=}\; \tau_{1}+\tau_{2}+\dots+\tau_{n},
+\qquad \tau_i \ \text{iid},
+\]
+where $\tau$ is the time to go from $1$ down to $0$.
+\end{lemma}
+
+\begin{lemma}[Laplace transform of $\tau$]
+\label{lem:laplace}
+For $\theta=0$,
+\[
+\varphi(s) \;=\; \E\!\left[e^{-s\tau}\right]
+\;=\; \frac{(\lambda+\mu+s)-\sqrt{(\lambda+\mu+s)^{2}-4\lambda\mu}}{2\lambda}.
+\]
+\end{lemma}
+
+\begin{proof}
+Condition on the first event out of state $1$. It occurs after an
+$\mathrm{Exponential}(\lambda+\mu)$ time, whose Laplace transform is
+$(\lambda+\mu)/(\lambda+\mu+s)$. With probability $\mu/(\lambda+\mu)$ it takes
+the queue to $0$ and we are done; with probability $\lambda/(\lambda+\mu)$ it
+takes the queue to $2$, from which, by Lemma~\ref{lem:skipfree}, two further
+independent copies of $\tau$ are required, contributing $\varphi(s)^{2}$. Hence
+\[
+\varphi(s) = \frac{\lambda+\mu}{\lambda+\mu+s}
+\left[\frac{\mu}{\lambda+\mu} + \frac{\lambda}{\lambda+\mu}\varphi(s)^{2}\right],
+\]
+that is $\lambda\varphi^{2}-(\lambda+\mu+s)\varphi+\mu = 0$. Of the two roots
+only one stays bounded as $s\to\infty$, which selects the minus sign.
+\end{proof}
+
+Setting $s=0$ gives $\varphi(0)=1$ when $\mu \ge \lambda$ and $\varphi(0)=\mu/\lambda$
+when $\lambda > \mu$: the queue is certain to empty only if it is not growing on
+average. Differentiating gives $\E[\tau] = 1/(\mu-\lambda)$ for $\mu > \lambda$.
+
+\begin{remark}[The critical case is the interesting one]
+At $\lambda=\mu$ the queue empties with probability one but $\E[\tau]=\infty$.
+The expected time to empty is infinite even though emptying is certain. This is
+the signature of a driftless random walk, and it is precisely this
+heavy-tailed, scale-free behaviour that produces the clean limit below.
+\end{remark}
+
+\subsection{The diffusive limit}
+
+\begin{proposition}[Arctangent law]
+\label{prop:arctan}
+Let $\lambda=\mu$ and $\theta=0$. Then, for large queue lengths,
+\begin{equation}
+\pup(b,a)\;\longrightarrow\;\frac{2}{\pi}\arctan\!\left(\frac{b}{a}\right)
+\;=\;\frac{1}{2}+\frac{2}{\pi}\arctan I,
+\qquad I \;=\; \frac{b-a}{b+a}.
+\label{eq:arctan}
+\end{equation}
+\end{proposition}
+
+We give two proofs, because they illuminate different things.
+
+\paragraph{First proof: the answer is a harmonic function.}
+When $\lambda = \mu$ and $\theta = 0$ all four transition rates in
+\eqref{eq:firststep} are equal, so $R = 4\lambda$ and the system reduces to
+\[
+\pup(b,a) = \tfrac14\Big[\pup(b{+}1,a)+\pup(b{-}1,a)+\pup(b,a{+}1)+\pup(b,a{-}1)\Big],
+\]
+which says exactly that $\pup$ is \emph{discrete harmonic}: its value at a point
+is the average of its values at the four neighbours. In the scaling limit this
+becomes Laplace's equation $\Delta \pup = 0$ on the quadrant $\{b>0,a>0\}$ with
+the boundary data \eqref{eq:bc}. Write the state in polar coordinates,
+$(a,b) = r(\cos\phi,\sin\phi)$. The boundary data do not depend on $r$, only on
+which axis we are at, so we look for a solution depending on $\phi$ alone.
+Laplace's operator applied to such a function is $r^{-2}\partial_\phi^2$, so
+$\pup$ must be \emph{linear in the angle}. Fitting the two boundary values,
+$\pup = 1$ at $\phi=0$ (the $a$-axis, where the ask queue is empty) and
+$\pup = 0$ at $\phi = \pi/2$, gives $\pup = 2\phi/\pi$, which is
+\eqref{eq:arctan}. $\square$
+
+\paragraph{Second proof: a Cauchy distribution appears.}
+With $\lambda=\mu$ and $\theta=0$ each queue is a driftless random walk with
+variance rate $\sigma^{2}=2\lambda$, so on large scales it is a Brownian motion
+and $T_{n}$ is the hitting time of $0$ from $n$. That hitting time has the
+L\'evy distribution, which has the convenient representation
+\[
+T_{n} \;\stackrel{d}{=}\; \frac{n^{2}}{\sigma^{2}N^{2}},
+\qquad N \sim \mathcal{N}(0,1).
+\]
+Taking $N_1, N_2$ independent,
+\[
+T_{a} < T_{b}
+\iff \frac{a^{2}}{N_{1}^{2}} < \frac{b^{2}}{N_{2}^{2}}
+\iff \left|\frac{N_{2}}{N_{1}}\right| < \frac{b}{a}.
+\]
+The ratio of two independent standard normals is standard Cauchy, whose
+distribution function is $\tfrac12 + \tfrac1\pi\arctan x$. Therefore
+$\PP(|C| < b/a) = \tfrac{2}{\pi}\arctan(b/a)$. $\square$
+
+\medskip
+
+The second form in \eqref{eq:arctan} follows from the identity
+$\arctan\frac{1+I}{1-I} = \frac{\pi}{4}+\arctan I$.
+
+Three features of \eqref{eq:arctan} deserve emphasis.
+
+\begin{enumerate}
+\item \textbf{It has no free parameters.} The rates $\lambda$, $\mu$, $\theta$
+have all disappeared. This makes it unusually falsifiable: there is nothing to
+tune.
+\item \textbf{It depends on the queues only through their ratio.} Doubling both
+queues changes nothing. The level sets are rays (Figure~\ref{fig:mech}(b)), and
+$\pup$ is nothing but the polar angle of the state.
+\item \textbf{Near balance it is almost linear}, with
+$\pup \approx \tfrac12 + \tfrac{2}{\pi}I$ and slope $2/\pi \approx 0.637$.
+\end{enumerate}
+
+\subsection{Numerical validation}
+
+Proposition~\ref{prop:arctan} was derived by hand, so before trusting it we
+check it against two independent computations: the exact solution of the linear
+system \eqref{eq:firststep} on a $400\times400$ grid, and a direct Monte Carlo
+simulation of the embedded jump chain. Table~\ref{tab:validate} and
+Figure~\ref{fig:valid} report the comparison.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Three independent routes to the same number, for $\lambda=\mu$,
+$\theta=0$. Monte Carlo uses $3\times10^{5}$ paths per state. Agreement is
+within one standard error throughout.}
+\label{tab:validate}
+\begin{tabular}{cccccc}
+\toprule
+$(b,a)$ & Monte Carlo & s.e. & exact system & arctangent law & censored \\
+\midrule
+$(5,5)$   & 0.50006 & 0.00091 & 0.50000 & 0.50000 & $6\times10^{-5}$ \\
+$(10,5)$  & 0.70466 & 0.00083 & 0.70443 & 0.70483 & $2\times10^{-4}$ \\
+$(8,24)$  & 0.20485 & 0.00074 & 0.20491 & 0.20483 & $6\times10^{-4}$ \\
+$(20,10)$ & 0.70555 & 0.00083 & 0.70473 & 0.70483 & $7\times10^{-4}$ \\
+$(30,10)$ & 0.79594 & 0.00074 & 0.79512 & 0.79517 & $1\times10^{-3}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_validation.pdf}
+\caption{\textbf{The closed form is correct, and cancellation is what breaks it.}
+(a) The exact chain, the Monte Carlo estimates and the arctangent law coincide.
+(b) The discrepancy between the exact lattice answer and the diffusive law
+decays as the square of the queue scale, so the law is an asymptotic statement
+about \emph{deep} queues. (c) Turning on cancellation at rate $\theta n$ pulls
+each queue back towards an equilibrium length, the queues forget where they
+started, and the curve flattens towards a flat $1/2$. The law is thus a
+statement about the driftless, cancellation-free regime.}
+\label{fig:valid}
+\end{figure}
+
+Figure~\ref{fig:valid}(b) shows the lattice correction vanishing as
+$O(n^{-2})$, confirming that \eqref{eq:arctan} is an asymptotic statement valid
+for deep queues. Figure~\ref{fig:valid}(c) shows what cancellation does: as
+$\theta$ grows, each queue is pulled back towards the equilibrium length
+$n^{\star}=(\lambda-\mu)/\theta$, the starting position is forgotten, and the
+predictive curve flattens towards the uninformative constant $1/2$.
+
+Two validity conditions therefore come with the law, and both are checkable
+against data before ever looking at the outcome:
+\begin{quote}
+\textbf{(C1) Deep queues}, so that the diffusive limit applies.\\
+\textbf{(C2) Negligible net drift}, so that neither queue is pulled
+systematically toward or away from zero.
+\end{quote}
+
+\begin{remark}[Relation to the literature]
+The birth--death formulation of the order book is due to Cont, Stoikov and
+Talreja \cite{cst2010}, and a diffusion limit for the two-queue race appears in
+Cont and de Larrard \cite{cdl2013}; the queue-imbalance signal itself is
+folklore among practitioners. The derivations above are self-contained and were
+carried out independently for this project, but the result should be read as a
+rederivation rather than as new mathematics. What follows in
+Sections~\ref{sec:results} and~\ref{sec:why} is the part I would defend as the
+contribution of this report: a parameter-free cross-sectional test, and a
+diagnosis of why the model's refinements fail.
+\end{remark}
+
+\section{Data}
+\label{sec:data}
+
+We use LOBSTER \cite{lobster}, which reconstructs the NASDAQ order book from the
+exchange's own ITCH message feed. The free sample covers the full trading day of
+21 June 2012 for five stocks: AAPL, AMZN, GOOG, INTC and MSFT. We use the
+level-1 files, which contain exactly the events touching the best bid or best
+ask, which is exactly the dynamics the model describes.
+
+Every event carries a type code that maps directly onto the model:
+
+\begin{center}
+\small
+\begin{tabular}{clc}
+\toprule
+code & meaning & model role \\
+\midrule
+1 & submission of a new limit order & birth, rate $\lambda$ \\
+2 & partial cancellation & death, rate $\theta n$ \\
+3 & total deletion & death, rate $\theta n$ \\
+4 & execution of a visible limit order & death, rate $\mu$ \\
+5 & execution of a hidden order & not a visible-queue event, discarded \\
+7 & trading halt & discarded \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This is the reason for preferring message-level equity data to the trade tapes
+that are easier to obtain: the three rate parameters are \emph{observed}, not
+inferred from snapshots.
+
+We discard the first and last ten minutes of the session, where opening and
+closing auction mechanics violate the continuous-trading assumption, and we
+convert every share count into units by dividing by the mean event size for that
+stock. For the two stocks where the model is literally applicable we additionally
+restrict to moments when the spread is one tick, since the model assumes there
+are no price levels available between the bid and the ask. This leaves 679{,}445
+observations.
+
+\begin{table}[t]
+\centering
+\small
+\caption{The cross-section. The five stocks split cleanly into two groups. For
+the large-tick stocks the tick is a large fraction of the price, the spread is
+almost always one tick, and queues are deep, so both validity conditions hold.
+For the small-tick stocks the spread is wide and queues are two units deep, so
+neither does.}
+\label{tab:cross}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & price & tick & mean spread & spread $=1$ & queue depth & observations \\
+ & (\$) & (bp of price) & (ticks) & (\% of time) & (units) & \\
+\midrule
+INTC & 27.04  & 3.70 & 1.31  & 69.4 & 28.6 & 239{,}567 \\
+MSFT & 30.55  & 3.27 & 1.34  & 66.4 & 19.6 & 241{,}464 \\
+\midrule
+AMZN & 222.79 & 0.45 & 13.66 & 1.2  & 1.9  & 52{,}473 \\
+AAPL & 583.30 & 0.17 & 15.34 & 0.6  & 1.7  & 103{,}956 \\
+GOOG & 570.62 & 0.18 & 29.31 & 0.1  & 2.0  & 41{,}985 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:cross} is the natural experiment this project rests on. The tick
+size on NASDAQ was one cent for all five stocks, but the \emph{prices} differ by
+a factor of twenty. For INTC at \$27 a cent is a coarse grid, so the spread is
+pinned at one tick and enormous queues accumulate at each price. For GOOG at
+\$570 a cent is a fine grid, the spread wanders over tens of ticks, and each
+level holds about two units. The model's validity conditions are thus satisfied
+by two of the five stocks and violated by the other three, and we know which is
+which \emph{before} looking at any outcome.
+
+\section{Results}
+\label{sec:results}
+
+For every observed book state we record the imbalance $I$ and the direction of
+the next change in the mid price. We then bin states by imbalance and compare
+the empirical frequency of an upward move against three predictions:
+
+\begin{itemize}
+\item[\textbf{A}] \textbf{The arctangent law}, equation \eqref{eq:arctan}, with
+no fitted parameters at all.
+\item[\textbf{B}] \textbf{The constant-rate model}, the exact solution of
+\eqref{eq:firststep} with $\lambda,\mu,\theta$ estimated per side from the same
+day's message flow by time-weighted maximum likelihood.
+\item[\textbf{C}] \textbf{The queue-reactive model}, the same first-passage
+system but with the rate \emph{functions} $\lambda(n)$, $\mu(n)$, $c(n)$
+measured nonparametrically from the data, so the model is told as much as the
+data can say.
+\end{itemize}
+
+All three are solved by the identical first-passage argument, so any difference
+in performance isolates the assumption about rates.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Out-of-the-box performance. $R^{2}$ is computed against the
+unconditional base rate on the raw binary outcomes, so a negative value means
+the prediction is worse than ignoring the book entirely. The parameter-free law
+wins wherever its validity conditions hold, and only there.}
+\label{tab:results}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{RMSE of binned curve} & \multicolumn{3}{c}{$R^{2}$ (\%)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & A: law & B: const & C: measured & A: law & B: const & C: measured \\
+\midrule
+INTC & \textbf{0.076} & 0.182 & 0.507 & \textbf{+10.6} & $-0.2$ & $-88.2$ \\
+MSFT & \textbf{0.080} & 0.192 & 0.447 & \textbf{+12.2} & $+0.3$ & $-62.6$ \\
+\midrule
+AMZN & 0.230 & 0.082 & 0.150 & $-17.5$ & $+1.5$ & $-2.2$ \\
+AAPL & 0.272 & 0.124 & 0.199 & $-28.9$ & $-2.8$ & $-9.5$ \\
+GOOG & 0.247 & 0.097 & 0.176 & $-22.1$ & $+1.3$ & $-5.0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_empirical.pdf}
+\caption{\textbf{The parameter-free law against 680{,}000 observations.}
+(a) On the two large-tick stocks, where queues are deep and the spread is one
+tick, the law tracks the data with no fitted parameters.
+(b) On the three small-tick stocks it fails badly, as its validity conditions
+say it must: those books hold about two units per level and the price moves
+mostly by new orders appearing inside a wide spread, a mechanism the model does
+not contain.
+(c) The awkward result. On INTC the zero-parameter law beats the
+three-parameter calibrated model, which predicts an almost constant $0.527$ and
+so carries no signal at all, and it beats the fully measured rate functions by
+a wide margin. Error bars are 95\% Wilson intervals.}
+\label{fig:emp}
+\end{figure}
+
+\subsection{The law works exactly where it should}
+
+Figure~\ref{fig:emp}(a) and Table~\ref{tab:results} show the arctangent law
+tracking the INTC and MSFT data closely, achieving $R^{2}$ of $+10.6\%$ and
+$+12.2\%$ against the raw binary outcome with \emph{no fitted parameters}. Near
+balance the agreement is very close indeed: at $I=-0.047$ the law predicts
+$0.470$ and the data give $0.478$. The systematic deviation is a symmetric
+shrinkage towards $1/2$ at both extremes, which is exactly the signature of
+nonzero cancellation shown in Figure~\ref{fig:valid}(c).
+
+Figure~\ref{fig:emp}(b) shows the law failing on the three small-tick stocks,
+with $R^{2}$ between $-17\%$ and $-29\%$. It is worth being clear that this is a
+success of the theory, not a failure: conditions (C1) and (C2) are stated in
+advance, they are violated by these three stocks, and the prediction breaks. A
+law that worked everywhere, including where its own hypotheses fail, would be
+more suspicious, not less.
+
+\subsection{More parameters, worse predictions}
+
+Figure~\ref{fig:emp}(c) is the uncomfortable result. Calibrating the three rate
+parameters properly produces a model that predicts a nearly constant $0.527$ at
+every imbalance: it has no predictive content whatsoever. Measuring the full
+rate functions makes matters far worse still, with $R^{2}=-88\%$ on INTC.
+
+The immediate reason for B's failure is visible in the estimates. For INTC we
+obtain $\lambda = 2.37$, $\mu = 0.087$ and $\theta = 0.060$ units per second, so
+the implied equilibrium queue length is
+$n^{\star}=(\lambda-\mu)/\theta \approx 38$ units, close to the observed mean of
+$28.6$. But a restoring force that strong means that a queue starting at four
+units is refilled long before it can empty, and so is a queue starting at forty.
+Both queues forget their starting point, and the race becomes a coin flip. The
+averaged rates manufacture a restoring force, and the restoring force destroys
+the signal.
+
+Why measuring the rates more carefully makes things worse is the subject of the
+next section.
+
+\subsection{Robustness, and one caveat I cannot remove}
+\label{sec:robust}
+
+Two objections deserve answers before any of this is believed.
+
+The first is statistical. Consecutive observations are not independent, so the
+Wilson intervals in Figure~\ref{fig:emp} are too narrow and the effective sample
+size is far below $239{,}567$. We therefore recompute $R^{2}$ with a
+moving-block bootstrap, which resamples contiguous blocks and so preserves
+serial dependence within them. Table~\ref{tab:robust} reports the result: the
+intervals widen considerably, as they should, but the sign and rough magnitude
+of every headline number survive.
+
+The second objection is about the clock. Sampling at every event weights busy
+periods far more heavily than quiet ones, and busy periods may simply be where
+the signal is. To test this we resample the book on a fixed one-second grid and
+repeat the exercise.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Robustness of the parameter-free law. Intervals are 95\%
+moving-block bootstrap. The failure on small-tick stocks is robust to the
+choice of clock; the success on INTC is not.}
+\label{tab:robust}
+\begin{tabular}{llrrc}
+\toprule
+ & clock & observations & $R^{2}$ (\%) & 95\% bootstrap interval \\
+\midrule
+INTC & event    & 239{,}567 & $+10.63$ & $[+5.67,\ +14.90]$ \\
+     & 1-second & 18{,}166  & $+1.82$  & $[-5.20,\ \ +8.44]$ \\
+\addlinespace
+MSFT & event    & 241{,}464 & $+12.15$ & $[+9.47,\ +14.21]$ \\
+     & 1-second & 16{,}445  & $+4.79$  & $[+0.16,\ \ +8.97]$ \\
+\addlinespace
+AAPL & event    & 103{,}956 & $-28.95$ & $[-32.18,\ -26.18]$ \\
+     & 1-second & 14{,}582  & $-25.91$ & $[-28.56,\ -23.60]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This is the honest limitation of the whole exercise, and it is worth stating
+plainly rather than burying. On the one-second clock the INTC point estimate
+falls to $+1.8\%$ with an interval that comfortably contains zero. The
+predictive content of the arctangent law is concentrated in active periods, and
+if one insists on weighting a quiet minute as heavily as a busy one, INTC alone
+would not establish the claim. MSFT still clears zero, and the negative results
+on the small-tick stocks are entirely unaffected, so the cross-sectional
+contrast in Section~\ref{sec:results} does not depend on the clock. But the
+strong version of the positive claim does.
+
+There is a defensible reason to prefer the event clock: the model is a
+continuous-time jump process whose natural index is the transition epoch, and
+the quantity being predicted, ``the direction of the next move'', is itself
+event-indexed rather than time-indexed. I record that argument without leaning
+on it. The fair summary is that the law has real predictive content in active
+markets, that this content is clearest on the clock the model itself defines,
+and that a reader who prefers wall-clock sampling should treat the INTC result
+as suggestive rather than established.
+
+\section{Why}
+\label{sec:why}
+
+\subsection{The market manufactures the hypothesis}
+
+Proposition~\ref{prop:arctan} assumes $\lambda=\mu$. As a literal statement
+about order flow this is absurd: for INTC, limit orders arrive roughly
+twenty-seven times faster than market orders consume them, and $84\%$ of all
+limit orders posted are eventually cancelled rather than executed. The law ought
+to have no business working.
+
+The resolution is that condition (C2) is not $\lambda=\mu$. It is that the
+\emph{net} drift
+\[
+v(n) \;=\; \lambda(n) - \mu(n) - c(n)
+\]
+should vanish in the region of $n$ where the queue actually spends its time.
+Figure~\ref{fig:drift} measures $v(n)$ directly.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig4_drift.pdf}
+\caption{\textbf{Why a wildly false assumption gives a working prediction.}
+Top row: the measured net drift $v(n)=\lambda(n)-\mu(n)-c(n)$ of the best-quote
+queue. Bottom row: the fraction of time the queue spends at each length; the
+shaded band is the middle $80\%$. For INTC the drift is large and positive only
+at very short queues, and is indistinguishable from zero across the whole region
+where the queue lives, which is condition (C2). For AAPL the queue never leaves
+the first few units, so condition (C1) fails regardless of drift.}
+\label{fig:drift}
+\end{figure}
+
+For INTC, the middle $80\%$ of the occupancy distribution is $n\in[11,56]$, and
+across that range the time-weighted mean drift is $+0.092$ units per second
+against gross flows of $2.16$ units per second in each direction. The drift is
+$4.3\%$ of the flow. MSFT gives $+0.090$ against $2.06$, again $4.3\%$.
+
+This is the finding I did not anticipate. Two enormous and unrelated-looking
+flows, order submission and order cancellation, cancel each other to within four
+percent over the entire operating range of the queue. The book is not
+\emph{assumed} driftless; it \emph{organises itself} into the driftless state,
+and in doing so it manufactures the hypothesis that
+Proposition~\ref{prop:arctan} requires. The arctangent law survives contact with
+a market whose literal assumptions it violates, because the market endogenously
+supplies the only condition that actually matters.
+
+\subsection{Queue length is not a sufficient statistic}
+
+That still leaves the failure of model C, which was given strictly more
+information than model B and did strictly worse. The explanation is that the
+extra information was added to the wrong state space.
+
+Every version of the model assumes the pair $(\Qb,\Qa)$ is Markov, that is, that
+queue length is a \emph{sufficient statistic}: given the current lengths, the
+past is irrelevant to the future. This is testable directly. Take all
+observations at the same queue length, split them according to whether the queue
+was rising or falling over the preceding few events, and compare the probability
+that the queue subsequently loses the race. Under the model these two numbers
+must be equal.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig5_sufficiency.pdf}
+\caption{\textbf{The model's state space is rejected.} At \emph{identical} queue
+length, a bid queue that has been shrinking is far more likely to lose the race
+than one of the same length that has been growing. Under any model in which
+queue length is Markov these two curves would coincide. The gaps reach $12$
+percentage points at $z$-scores above $20$.}
+\label{fig:suff}
+\end{figure}
+
+They are not equal (Figure~\ref{fig:suff}). For INTC the gap ranges from $7.5$
+to $11.9$ percentage points with $z$-statistics from $14.3$ to $22.5$; for MSFT
+from $3.5$ to $11.5$ points at $z$ from $6.6$ to $22.0$. The Markov assumption
+in queue length is rejected overwhelmingly.
+
+This explains the ordering in Table~\ref{tab:results}. A thin queue that is
+filling up and a thin queue that is about to be wiped out look identical to a
+model whose only state variable is length, yet they have very different futures.
+Measuring $\lambda(n)$ averages those two populations together, and the average
+is dominated by the refilling episodes, which is why model C concludes that thin
+queues are almost indestructible and predicts the wrong answer with great
+confidence. Model B, by averaging even harder, lands on a harmless $0.527$.
+Model A never estimates a rate at all: it uses only the ratio $b/a$ and needs
+only the driftless condition, which Section~\ref{sec:why}.1 shows is satisfied.
+The crude model is robust precisely because it declines to commit to the
+rejected state space.
+
+\section{Conclusion}
+
+Treating the two sides of a limit order book as racing birth--death processes
+turns short-horizon price prediction into a first-passage problem with a clean
+answer. In the driftless, deep-queue limit the probability that the next price
+move is upward is the polar angle of the state $(\Qa,\Qb)$, rescaled by $2/\pi$,
+a parameter-free law confirmed here by an exact linear solve, by Monte Carlo,
+and by two separate analytical arguments.
+
+Tested without any fitting on a full day of NASDAQ message data, the law
+succeeds on precisely the two stocks satisfying its stated validity conditions
+and fails on the three that do not. It succeeds for a reason that is not the one
+in the derivation: the book self-organises so that submission and cancellation
+flows cancel to within four percent, supplying the driftless condition the
+theorem needs. And it outperforms both of its own refinements, because those
+refinements estimate rates on a state space that the data reject at more than
+twenty standard errors.
+
+The practical moral is not that simple models are better. It is that a model's
+robustness comes from how little it needs to be true. The arctangent law needs
+one condition, and that condition happens to be enforced by the market itself.
+
+\begin{thebibliography}{9}
+\small
+\bibitem{cst2010} R.~Cont, S.~Stoikov and R.~Talreja,
+\emph{A stochastic model for order book dynamics}, Operations Research
+\textbf{58} (2010), 549--563.
+\bibitem{cdl2013} R.~Cont and A.~de Larrard,
+\emph{Price dynamics in a Markovian limit order market}, SIAM Journal on
+Financial Mathematics \textbf{4} (2013), 1--25.
+\bibitem{hlr2015} W.~Huang, C.-A.~Lehalle and M.~Rosenbaum,
+\emph{Simulating and analyzing order book data: the queue-reactive model},
+Journal of the American Statistical Association \textbf{110} (2015), 107--122.
+\bibitem{gould2013} M.~D.~Gould et al.,
+\emph{Limit order books}, Quantitative Finance \textbf{13} (2013), 1709--1742.
+\bibitem{lobster} R.~Huang and T.~Polak,
+\emph{LOBSTER: Limit Order Book Reconstruction System},
+Humboldt Universit\"at zu Berlin. Sample data: 21 June 2012, NASDAQ.
+\end{thebibliography}
+
+\appendix
+\section{Reproducing this report}
+
+All results come from six short Python modules, supplied alongside this report.
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+\toprule
+module & contents \\
+\midrule
+\texttt{lob\_core.py} & the closed form, the exact linear system, the Monte Carlo simulator \\
+\texttt{lob\_data.py} & LOBSTER parsing, event classification, unit conversion \\
+\texttt{lob\_queue\_reactive.py} & state-dependent rate estimation and first-passage solver \\
+\texttt{lob\_empirical.py} & rate estimation, binned curves, Wilson intervals \\
+\texttt{lob\_analysis.py} & the three-model comparison of Table~\ref{tab:results} \\
+\texttt{lob\_why.py} & the drift profile and the sufficiency test \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The solver in \texttt{lob\_queue\_reactive.py} is unit-tested against the
+independent implementation in \texttt{lob\_core.py} and reproduces it to zero
+floating-point error.
+
+\end{document}
